@@ -137,11 +137,14 @@ namespace XboxGamingBarHelper.Services
             catch { return "{\"success\":false,\"message\":\"Invalid URL.\"}"; }
             if (uri.Scheme != "https")
                 return "{\"success\":false,\"message\":\"Only https URLs are accepted.\"}";
-            // Pin to GitHub — the only host that serves release assets.
-            var host = uri.Host.ToLowerInvariant();
-            bool trusted = host.EndsWith("github.com") || host.EndsWith("githubusercontent.com");
-            if (!trusted)
-                return "{\"success\":false,\"message\":\"Host not allowed: " + host + "\"}";
+            // Pin to GitHub — the only host that serves release assets. Use a
+            // real domain check (exact match or dot-boundary subdomain) instead
+            // of EndsWith, which also matched attacker hosts such as
+            // "evilgithub.com".
+            if (!Core.UrlSecurity.IsHttpsUrlOnDomains(downloadUrl, "github.com", "githubusercontent.com"))
+                return "{\"success\":false,\"message\":\"Host not allowed: " + uri.Host + "\"}";
+            if (!uri.LocalPath.EndsWith(".msixbundle", StringComparison.OrdinalIgnoreCase))
+                return "{\"success\":false,\"message\":\"Not an .msixbundle asset: " + uri.LocalPath + "\"}";
 
             string fileName = System.IO.Path.GetFileName(uri.LocalPath);
             if (string.IsNullOrWhiteSpace(fileName)) fileName = "gotweaks.msixbundle";

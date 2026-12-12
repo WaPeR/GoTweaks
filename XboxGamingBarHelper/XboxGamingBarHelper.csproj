@@ -452,6 +452,7 @@
     <Compile Include="AMD\Settings\AMDRadeonSuperResolutionSetting.cs" />
     <Compile Include="AMD\Settings\AMDImageSharpeningSetting.cs" />
     <Compile Include="AMD\Settings\AMDDisplayCustomColorSetting.cs" />
+    <Compile Include="Core\UrlSecurity.cs" />
     <Compile Include="Core\HelperProperties.cs" />
     <Compile Include="Core\HelperProperty.cs" />
     <Compile Include="Core\TimedWebClient.cs" />

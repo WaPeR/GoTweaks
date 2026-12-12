@@ -227,8 +227,8 @@ namespace XboxGamingBarHelper.Services
             try { uri = new Uri(url); }
             catch { return (null, "Invalid URL"); }
             if (uri.Scheme != "https") return (null, "Not https");
-            var host = uri.Host.ToLowerInvariant();
-            if (!host.EndsWith("lenovo.com")) return (null, "Host not allowed: " + host);
+            if (!Core.UrlSecurity.IsHttpsUrlOnDomains(url, "lenovo.com"))
+                return (null, "Host not allowed: " + uri.Host);
 
             string fileName = System.IO.Path.GetFileName(uri.LocalPath);
             if (string.IsNullOrWhiteSpace(fileName)) fileName = "lenovo_installer";
@@ -284,10 +284,10 @@ namespace XboxGamingBarHelper.Services
 
             if (uri.Scheme != "https")
                 return "{\"success\":false,\"message\":\"Only https URLs are accepted.\"}";
-            var host = uri.Host.ToLowerInvariant();
-            bool trusted = host.EndsWith("lenovo.com") || host.EndsWith("download.lenovo.com");
-            if (!trusted)
-                return "{\"success\":false,\"message\":\"Host not allowed: " + host + "\"}";
+            // Exact-or-subdomain check on lenovo.com — EndsWith also accepted
+            // attacker-owned hosts like "evil-lenovo.com".
+            if (!Core.UrlSecurity.IsHttpsUrlOnDomains(url, "lenovo.com"))
+                return "{\"success\":false,\"message\":\"Host not allowed: " + uri.Host + "\"}";
 
             string fileName = System.IO.Path.GetFileName(uri.LocalPath);
             if (string.IsNullOrWhiteSpace(fileName)) fileName = "lenovo_installer";

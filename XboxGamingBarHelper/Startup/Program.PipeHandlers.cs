@@ -110,10 +110,21 @@ namespace XboxGamingBarHelper
                 {
                     try
                     {
+                        // Only web URLs: the helper is elevated, so passing an
+                        // arbitrary FileName to UseShellExecute would let any
+                        // pipe client launch local executables with admin rights.
+                        if (!Uri.TryCreate(url, UriKind.Absolute, out var launchUri)
+                            || (launchUri.Scheme != Uri.UriSchemeHttp && launchUri.Scheme != Uri.UriSchemeHttps))
+                        {
+                            Logger.Warn($"Pipe: LaunchUrl rejected (not http/https): {url}");
+                            SendPipeAck(pipeMsg.RequestId, false);
+                            return;
+                        }
+
                         Logger.Info($"Pipe: LaunchUrl request received: {url}");
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                         {
-                            FileName = url,
+                            FileName = launchUri.AbsoluteUri,
                             UseShellExecute = true
                         });
                         Logger.Info("Pipe: URL launched successfully");
@@ -1312,17 +1323,40 @@ namespace XboxGamingBarHelper
                     {
                         try
                         {
-                            string msixbundlePath;
+                            string msixbundlePath = null;
 
-                            // Check if this is a local msixbundle path (debug mode)
+#if DEBUG
+                            // Local .msixbundle paths are a developer convenience and
+                            // must never be reachable in a release build: accepting
+                            // them from the elevated pipe would be an arbitrary
+                            // package-install primitive.
                             if (updatePath.EndsWith(".msixbundle", StringComparison.OrdinalIgnoreCase) && File.Exists(updatePath))
                             {
                                 // Direct path to local msixbundle - skip download/extract
                                 Logger.Info($"Pipe: [DEBUG] Using local msixbundle: {updatePath}");
                                 msixbundlePath = updatePath;
                             }
-                            else
+#endif
+
+                            if (msixbundlePath == null)
                             {
+                                // Release builds only accept HTTPS URLs pointing at a
+                                // GitHub release asset. Anything else is rejected so a
+                                // pipe client can't use this as "download and install
+                                // any package".
+                                if (!Core.UrlSecurity.IsHttpsUrlOnDomains(updatePath, "github.com", "githubusercontent.com"))
+                                {
+                                    Logger.Warn($"Pipe: InstallUpdate rejected untrusted URL: {updatePath}");
+                                    response.Add("UpdateStatus", "Error: Only HTTPS GitHub release URLs are accepted.");
+                                    if (pipeServer != null && pipeServer.IsConnected)
+                                    {
+                                        var rejectMsg = Shared.IPC.PipeMessage.FromValueSet(response);
+                                        rejectMsg.RequestId = request.RequestId;
+                                        pipeServer.SendMessage(rejectMsg.ToJson());
+                                    }
+                                    return;
+                                }
+
                                 // Download and extract from URL
                                 var tempFolder = Path.Combine(Path.GetTempPath(), "GoTweaks_Update");
                                 var zipPath = Path.Combine(tempFolder, "update.zip");
