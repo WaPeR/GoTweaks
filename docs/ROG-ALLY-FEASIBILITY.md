@@ -181,7 +181,77 @@ El ROG Ally tiene **dos ventiladores** (CPU y GPU), no uno como el Legion Go. La
 
 ---
 
-## 7. Referencias técnicas
+## 7. ¿Se puede reutilizar G-Helper (`seerge/g-helper`) como base?
+
+**Sí, pero como fuente para portar/adaptar, no como reemplazo directo.**
+
+### 7.1. Licencia
+
+- G-Helper es **GPL-3.0**.
+- GoTweaks tiene código propio **MIT**, pero sus binarios distribuidos ya son **GPL-3.0** porque enlazan `libviiper.dll` (ver `LICENSING.md`).
+
+Por tanto, incorporar código de G-Helper es **compatible con la distribución combinada GPL-3.0** de GoTweaks, siempre que:
+
+1. Se conserven los avisos de copyright/licencia GPL-3.0 en los archivos portados.
+2. Se documente en `THIRD-PARTY-NOTICES.md` / `LICENSING.md` que parte del soporte ASUS deriva de G-Helper.
+3. Se mantenga disponible el código fuente correspondiente (ya está en el repositorio).
+
+**Matiz importante:** los archivos que contengan código derivado de G-Helper **ya no podrán reutilizarse solo bajo MIT**; quedan bajo GPL-3.0. El resto del código original de GoTweaks puede seguir siendo MIT individualmente.
+
+### 7.2. Diferencia técnica
+
+| | G-Helper | GoTweaks |
+|---|---|---|
+| Framework | `net10.0-windows` | `net48` |
+| UI | WinForms | UWP / Game Bar |
+| HID | `HidSharpCore` 1.3.0 | `HidSharp` 2.1.0 |
+| Enfoque | App de escritorio | Helper elevado + widget |
+| Dependencias | FftSharp, NAudio, NvAPIWrapper, TaskScheduler | ADLX, LibreHardwareMonitor, NLog, etc. |
+
+No es “copiar y pegar”: hay que adaptar APIs, quitar WinForms y ajustar el lenguaje a C# 8.
+
+### 7.3. Qué archivos merece la pena portar
+
+| Archivo de G-Helper | Uso | Adaptación |
+|---|---|---|
+| `app/AsusACPI.cs` | Capa IOCTL `ATKACPI`: `DEVS`/`DSTS`, modos, PPT (SPL/sPPT/fPPT), curvas de ventilador, límite de batería, temperatura | **Máxima prioridad.** Portar a `Devices/Libraries/Asus/AsusAcpiService.cs`, sustituir `Logger`/`AppConfig` por equivalentes de GoTweaks y eliminar lógica de portátiles. |
+| `app/USB/AsusHid.cs` | HID ASUS: Aura RGB e input | Portar a `AsusHidService`; adaptar `HidSharpCore` → `HidSharp` 2.1.0. |
+| `app/Fan/FanSensorControl.cs` | Límites mín/máx y calibración de ventiladores | Portar solo constantes y helpers; la UI no. |
+| `app/Mode/ModeControl.cs` / `Modes.cs` | Lógica de modos Silent/Performance/Turbo/Manual | Usar como **referencia** para `ROGAllyManager`. |
+| `app/Ally/AllyControl.cs` | Mapeo de botones, reportes HID, ejes, modo mando/ratón | Usar como **referencia**; está muy acoplado a G-Helper. Reescribir lo necesario. |
+
+### 7.4. Qué NO portar
+
+- Toda la UI WinForms (`SettingsForm`, `Fans`, `Modes`, etc.).
+- `AppConfig`, `Logger`, `Program` y utilidades específicas de G-Helper.
+- La capa GPU/NVIDIA (`Gpu/AMD`, `NvAPIWrapper`): GoTweaks ya tiene su propio `AMDManager`/ADLX.
+- `FftSharp`, `NAudio`, `TaskScheduler`: no hacen falta para el widget.
+
+### 7.5. Arquitectura recomendada de integración
+
+```
+Devices/
+  ROGAlly/
+    ROGAllyConfig.cs          // detección y feature flags
+  Libraries/
+    Asus/
+      AsusAcpiService.cs      // portado/adaptado de G-Helper
+      AsusHidService.cs       // Aura / input HID
+      ROGAllyManager.cs       // propiedades: TDP, modos, fan, RGB
+```
+
+`ROGAllyManager` debe exponer la misma superficie de propiedades que espera el widget (TDP, modo, fan, etc.) y usar `AsusAcpiService` internamente. Si `ATKACPI` no está disponible, se degrada al TDP genérico (PawnIO/RyzenAdj).
+
+### 7.6. Conclusión sobre G-Helper
+
+- **Licencia:** compatible con la distribución GPL-3.0 actual, con atribución.
+- **Código:** buena base para `AsusACPI`, HID y constantes de ventilador; mala base para la UI.
+- **Esfuerzo:** portar `AsusACPI` + TDP/modos es abordable; RGB, botones y curvas requieren pruebas en Ally/Ally X.
+- **Riesgo:** G-Helper soporta muchos portátiles ASUS; hay que aislar solo las rutas del Ally y validar en hardware real.
+
+---
+
+## 8. Referencias técnicas
 
 - Linux `asus-wmi.h`: IDs de dispositivo y métodos `DEVS`/`DSTS`.
 - G-Helper (`seerge/g-helper`): `app/AsusACPI.cs`, `app/Ally/AllyControl.cs`.
